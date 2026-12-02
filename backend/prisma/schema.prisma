@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Collection {
+  id        String   @id
+  name      String?
+  symbol    String?
+  creator   String?
+  metadata  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  nfts      NFT[]
+}
+
+model NFT {
+  id           String   @id
+  collectionId String
+  tokenId      String
+  owner        String?
+  tokenUri     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  collection   Collection @relation(fields: [collectionId], references: [id])
+  listings     Listing[]
+  activities   Activity[]
+
+  @@unique([collectionId, tokenId])
+  @@index([owner])
+}
+
+model Listing {
+  id            String   @id
+  chainId       Int
+  listingId     String
+  nftId         String
+  seller        String
+  paymentToken  String
+  price         String
+  startTime     BigInt
+  endTime       BigInt
+  active        Boolean
+  createdAt     DateTime @default(now())
+  nft           NFT      @relation(fields: [nftId], references: [id])
+
+  @@unique([chainId, listingId])
+  @@index([active, price])
+}
+
+model Sale {
+  id           String   @id
+  chainId      Int
+  listingId    String?
+  nftId        String
+  buyer        String
+  seller       String?
+  paymentToken String
+  price        String
+  txHash       String
+  blockNumber  BigInt
+  createdAt    DateTime @default(now())
+
+  @@unique([chainId, txHash])
+  @@index([nftId])
+}
+
+model Offer {
+  id            String   @id
+  chainId       Int
+  offerId       String
+  nftId         String
+  bidder        String
+  paymentToken  String
+  amount        String
+  expiration    BigInt
+  active        Boolean
+  createdAt     DateTime @default(now())
+
+  @@unique([chainId, offerId])
+  @@index([active, expiration])
+}
+
+model Auction {
+  id            String   @id
+  chainId       Int
+  auctionId     String
+  nftId         String
+  seller        String
+  reservePrice  String
+  startTime     BigInt
+  endTime       BigInt
+  highestBidder String?
+  highestBid    String
+  settled       Boolean
+  createdAt     DateTime @default(now())
+
+  @@unique([chainId, auctionId])
+  @@index([settled, endTime])
+}
+
+model Activity {
+  id          String   @id
+  chainId     Int
+  nftId       String?
+  type        String
+  actor       String
+  txHash      String
+  blockNumber BigInt
+  createdAt   DateTime @default(now())
+  nft        NFT?     @relation(fields: [nftId], references: [id])
+
+  @@unique([chainId, txHash, type])
+  @@index([createdAt])
+}
+
+model IndexerCheckpoint {
+  chainId   Int      @id
+  lastBlock BigInt
+  updatedAt DateTime @updatedAt
+}

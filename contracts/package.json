@@ -1,0 +1,19 @@
+{
+  "name": "hippocampus-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "forge build --skip test",
+    "test": "forge test -vvv",
+    "install:test-deps": "forge install foundry-rs/forge-std --no-git",
+    "anvil": "anvil --host 127.0.0.1 --chain-id 31337 --port 8545",
+    "deploy:local": "forge script script/DeployHippocampus.s.sol:DeployHippocampus --rpc-url http://127.0.0.1:8545 --broadcast"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.6.1"
+  },
+  "devDependencies": {
+    "@foundry-rs/anvil-win32-amd64": "1.7.1",
+    "@foundry-rs/forge-win32-amd64": "1.7.1"
+  }
+}
