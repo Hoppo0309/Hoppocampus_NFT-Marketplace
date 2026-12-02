@@ -12,16 +12,16 @@ import {
   useWriteContract
 } from 'wagmi'
 import { anvil, mainnet, sepolia } from 'wagmi/chains'
-import { decodeEventLog, isAddress, type Address } from 'viem'
+import { decodeEventLog, type Address } from 'viem'
+import { UiIcon } from '../../components/ui-icon'
 import { factoryAbi } from '../../lib/factory'
+import {
+  defaultChainId,
+  getFactoryAddress,
+  supportedNetworks
+} from '../../lib/chainConfig'
 
 type Flow = 'choose' | 'collection' | 'drop' | 'success'
-
-const networks = [
-  { chain: anvil, label: 'Anvil Local', detail: 'Local test network' },
-  { chain: sepolia, label: 'Sepolia', detail: 'Ethereum testnet' },
-  { chain: mainnet, label: 'Ethereum', detail: 'Main network' }
-]
 
 function readAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -50,7 +50,7 @@ export default function CreatePage() {
   const [status, setStatus] = useState('')
   const [createdAddress, setCreatedAddress] = useState<Address | null>(null)
   const [transactionHash, setTransactionHash] = useState<`0x${string}` | null>(null)
-  const [selectedChainId, setSelectedChainId] = useState<number>(anvil.id)
+  const [selectedChainId, setSelectedChainId] = useState<number>(defaultChainId)
   const [isDeploying, setIsDeploying] = useState(false)
 
   const { address, isConnected } = useAccount()
@@ -59,7 +59,7 @@ export default function CreatePage() {
   const { switchChainAsync, isPending: isSwitching } = useSwitchChain()
   const { writeContractAsync } = useWriteContract()
   const publicClient = usePublicClient({ chainId: selectedChainId })
-  const selectedNetwork = networks.find(({ chain }) => chain.id === selectedChainId) ?? networks[0]
+  const selectedNetwork = supportedNetworks.find(({ chain }) => chain.id === selectedChainId) ?? supportedNetworks[0]
 
   useEffect(() => {
     if (!image) {
@@ -107,14 +107,19 @@ export default function CreatePage() {
       setError('Add a collection image, contract name and token symbol.')
       return
     }
-    if (selectedChainId !== anvil.id) {
-      setError('A factory is currently configured for Anvil Local only. Select Anvil Local to continue.')
+    if (!supportedNetworks.some(({ chain }) => chain.id === selectedChainId)) {
+      setError('The selected network is not supported.')
       return
     }
 
-    const factoryAddress = process.env.NEXT_PUBLIC_FACTORY_ADDRESS
-    if (!factoryAddress || !isAddress(factoryAddress) || /^0x0{40}$/i.test(factoryAddress)) {
-      setError('Factory address is missing. Deploy the contracts to Anvil and set NEXT_PUBLIC_FACTORY_ADDRESS.')
+    const factoryAddress = getFactoryAddress(selectedChainId)
+    if (!factoryAddress) {
+      const variable = selectedChainId === anvil.id
+        ? 'NEXT_PUBLIC_ANVIL_FACTORY_ADDRESS'
+        : selectedChainId === sepolia.id
+          ? 'NEXT_PUBLIC_SEPOLIA_FACTORY_ADDRESS'
+          : 'NEXT_PUBLIC_MAINNET_FACTORY_ADDRESS'
+      setError(`Factory address is missing or invalid. Set ${variable} after deploying the contracts.`)
       return
     }
     if (!publicClient) {
@@ -122,10 +127,17 @@ export default function CreatePage() {
       return
     }
 
+    if (
+      selectedChainId === mainnet.id &&
+      !window.confirm('Ethereum Mainnet uses real ETH and transactions cannot be reversed. Continue?')
+    ) {
+      return
+    }
+
     setIsDeploying(true)
     try {
       if (currentChainId !== selectedChainId) {
-        setStatus('Switching your wallet to Anvil Local…')
+        setStatus(`Switching your wallet to ${selectedNetwork.label}…`)
         await switchChainAsync({ chainId: selectedChainId })
       }
 
@@ -161,7 +173,7 @@ export default function CreatePage() {
         chainId: selectedChainId
       })
       setTransactionHash(hash)
-      setStatus('Waiting for Anvil to confirm the transaction…')
+      setStatus(`Waiting for ${selectedNetwork.label} to confirm the transaction…`)
 
       const receipt = await publicClient.waitForTransactionReceipt({ hash })
       if (receipt.status !== 'success') {
@@ -196,13 +208,13 @@ export default function CreatePage() {
       <header className="create-topbar">
         <Link className="create-brand" href="/">
           <span className="create-brand-mark">H</span>
-          <span>Hippocampus</span>
+          <span>Hoppocampus</span>
         </Link>
         {flow === 'choose' ? (
-          <button className="create-new-button" onClick={() => setFlow('collection')}>＋ <span>Create new</span></button>
+          <button className="create-new-button" onClick={() => setFlow('collection')}><UiIcon name="plus" /><span>Create new</span></button>
         ) : (
           <button className="create-back-button" onClick={() => setFlow('choose')} aria-label="Back to create options">
-            ← <span>Back</span>
+            <UiIcon name="arrow-left" /><span>Back</span>
           </button>
         )}
       </header>
@@ -217,24 +229,24 @@ export default function CreatePage() {
               <span className="create-step">ERC-721 COLLECTION</span>
               <h2>Create a collection</h2>
               <p>Deploy a collection contract, upload its artwork and own every NFT you mint.</p>
-              <button className="create-blue-button" onClick={() => setFlow('collection')}>Get started <span>→</span></button>
+              <button className="create-blue-button" onClick={() => setFlow('collection')}>Get started <UiIcon name="arrow-right" /></button>
             </article>
             <article className="create-choice-card">
               <span className="create-step">SCHEDULED MINT</span>
               <h2>Launch a drop</h2>
               <p>Let your audience mint on a schedule with configurable supply and reveal settings.</p>
-              <button className="create-outline-button" onClick={() => setFlow('drop')}>Set up a drop</button>
+              <button className="create-outline-button" onClick={() => setFlow('drop')}><UiIcon name="layers" />Set up a drop</button>
             </article>
           </div>
           <p className="linked-wallet-prompt">Already have a collection?</p>
-          <Link className="linked-wallet-link" href="/profile">Check linked wallets</Link>
+          <Link className="linked-wallet-link" href="/profile"><UiIcon name="wallet" />Check linked wallets</Link>
         </section>
       )}
 
       {flow === 'collection' && (
         <>
           <div className="create-breadcrumb">
-            <button onClick={() => setFlow('choose')}>Create Collection</button>
+            <button onClick={() => setFlow('choose')}><UiIcon name="arrow-left" />Create Collection</button>
             <span>›</span>
             <strong>Deploy Smart Contract</strong>
           </div>
@@ -252,7 +264,7 @@ export default function CreatePage() {
                   <img src={previewUrl} alt="Collection artwork preview" />
                 ) : (
                   <>
-                    <span className="upload-icon" aria-hidden="true">⇧</span>
+                    <span className="upload-icon"><UiIcon name="upload" /></span>
                     <span><strong>Click to upload</strong> or drag and drop</span>
                     <small>PNG, JPG, GIF or WEBP · max 40 MB</small>
                   </>
@@ -270,7 +282,7 @@ export default function CreatePage() {
 
             <form className="collection-form-panel" onSubmit={deployCollection}>
               <div className="deploy-heading">
-                <span className="deploy-heading-icon">↗</span>
+                <span className="deploy-heading-icon"><UiIcon name="arrow-up-right" /></span>
                 <p className="create-kicker">Collection contract</p>
                 <h1>Start with your Collection Contract</h1>
                 <p>Every NFT collection lives on its own smart contract. Deploy one to create NFTs and manage royalties.</p>
@@ -323,11 +335,17 @@ export default function CreatePage() {
                     value={selectedChainId}
                     onChange={(event) => setSelectedChainId(Number(event.target.value))}
                   >
-                    {networks.map(({ chain, label }) => (
+                    {supportedNetworks.map(({ chain, label }) => (
                       <option key={chain.id} value={chain.id}>{label}</option>
                     ))}
                   </select>
-                  <small>Anvil is a local test chain. Its data resets when Anvil restarts.</small>
+                  <small>
+                    {selectedChainId === mainnet.id
+                      ? 'Mainnet transactions use real ETH and are irreversible.'
+                      : selectedChainId === anvil.id
+                        ? 'Anvil is local and resets when restarted.'
+                        : 'Sepolia uses test ETH with no real-world value.'}
+                  </small>
                 </div>
                 <div className="form-field royalty-field">
                   <label htmlFor="royalty">Creator royalty</label>
@@ -361,6 +379,7 @@ export default function CreatePage() {
                     onClick={() => connectors[0] && connect({ connector: connectors[0] })}
                     disabled={!connectors.length || isConnecting}
                   >
+                    <UiIcon name="wallet" />
                     {isConnecting ? 'Connecting…' : 'Connect wallet'}
                   </button>
                 )}
@@ -375,17 +394,24 @@ export default function CreatePage() {
               {status && <p className="create-status" role="status">{status}</p>}
 
               <div className="deploy-actions">
-                <button className="create-outline-button" type="button" onClick={() => setFlow('choose')}>Cancel</button>
+                <button className="create-outline-button" type="button" onClick={() => setFlow('choose')}><UiIcon name="x" />Cancel</button>
                 <button
                   className="create-blue-button deploy-button"
                   type="submit"
                   disabled={isDeploying || isSwitching || !isConnected}
                 >
                   {isDeploying ? 'Deploying…' : isSwitching ? 'Switching network…' : `Deploy on ${selectedNetwork.label}`}
-                  <span>→</span>
+                  <UiIcon name="arrow-up-right" />
                 </button>
               </div>
-              <p className="gas-note">Your wallet will ask you to confirm the transaction. Anvil transactions use test ETH.</p>
+              <p className="gas-note">
+                Your wallet will ask you to confirm the transaction.
+                {selectedChainId === anvil.id
+                  ? ' Anvil uses local test ETH.'
+                  : selectedChainId === sepolia.id
+                    ? ' Sepolia uses test ETH with no real-world value.'
+                    : ' Ethereum Mainnet uses real ETH and requires real gas fees.'}
+              </p>
             </form>
           </section>
         </>
@@ -393,25 +419,25 @@ export default function CreatePage() {
 
       {flow === 'drop' && (
         <section className="create-unavailable">
-          <span className="deploy-heading-icon">↗</span>
+          <span className="deploy-heading-icon"><UiIcon name="arrow-up-right" /></span>
           <p className="create-kicker">Scheduled mint</p>
           <h1>Drop contracts are coming next</h1>
           <p>This project currently deploys ERC-721 collections. A scheduled drop contract needs separate supply, pricing, mint-window and reveal rules before it can safely go onchain.</p>
-          <button className="create-blue-button" onClick={() => setFlow('collection')}>Create a collection instead <span>→</span></button>
+          <button className="create-blue-button" onClick={() => setFlow('collection')}>Create a collection instead <UiIcon name="arrow-right" /></button>
         </section>
       )}
 
       {flow === 'success' && createdAddress && (
         <section className="create-unavailable create-success">
-          <span className="success-check">✓</span>
+          <span className="success-check"><UiIcon name="check" /></span>
           <p className="create-kicker">Onchain collection deployed</p>
           <h1>{name}</h1>
-          <p>Your ERC-721 collection is live on Anvil Local and owned by your connected wallet.</p>
+          <p>Your ERC-721 collection is live on {selectedNetwork.label} and owned by your connected wallet.</p>
           <div className="success-address"><span>Contract address</span><code>{createdAddress}</code></div>
           {transactionHash && <div className="success-address"><span>Transaction</span><code>{shortAddress(transactionHash)}</code></div>}
           <div className="success-actions">
-            <button className="create-outline-button" onClick={() => navigator.clipboard.writeText(createdAddress)}>Copy address</button>
-            <Link className="create-blue-button" href="/collections">View collections <span>→</span></Link>
+            <button className="create-outline-button" onClick={() => navigator.clipboard.writeText(createdAddress)}><UiIcon name="copy" />Copy address</button>
+            <Link className="create-blue-button" href="/collections">View collections <UiIcon name="arrow-up-right" /></Link>
             <button className="create-outline-button" onClick={() => {
               setFlow('collection')
               setCreatedAddress(null)
@@ -420,7 +446,7 @@ export default function CreatePage() {
               setSymbol('')
               setDescription('')
               setImage(null)
-            }}>Create another</button>
+            }}><UiIcon name="plus" />Create another</button>
           </div>
         </section>
       )}

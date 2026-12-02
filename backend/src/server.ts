@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import './env.js'
 import Fastify from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -8,6 +8,10 @@ import { prisma } from './db.js'
 const port = Number(process.env.PORT ?? 4000)
 const app = Fastify({ logger: true, bodyLimit: 54 * 1024 * 1024 })
 const storageRoot = join(process.cwd(), 'storage')
+const allowedOrigins = (process.env.FRONTEND_URL ?? '*')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
 
 async function uploadToPinata(jwt: string, file: Blob, fileName: string) {
   const form = new FormData()
@@ -37,8 +41,16 @@ function toBlob(bytes: Buffer, type: string) {
   return new Blob([buffer], { type })
 }
 
-app.addHook('onSend', async (_request, reply, payload) => {
-  reply.header('access-control-allow-origin', process.env.FRONTEND_URL ?? '*')
+app.addHook('onSend', async (request, reply, payload) => {
+  const origin = request.headers.origin
+  if (allowedOrigins.includes('*')) {
+    reply.header('access-control-allow-origin', '*')
+  } else {
+    reply.header('vary', 'Origin')
+    if (origin && allowedOrigins.includes(origin)) {
+      reply.header('access-control-allow-origin', origin)
+    }
+  }
   reply.header('access-control-allow-methods', 'GET,POST,OPTIONS')
   reply.header('access-control-allow-headers', 'Content-Type,Authorization')
   return payload
@@ -150,12 +162,27 @@ app.get('/api/collections', async () => {
   })
 })
 
-app.get('/api/nfts', async (request) => {
-  const query = request.query as { owner?: string; collection?: string }
+app.get('/api/nfts', async (request, reply) => {
+  const query = request.query as { owner?: string; collection?: string; chainId?: string }
+  const chainId = query.chainId === undefined ? undefined : Number(query.chainId)
+  if (chainId !== undefined && (!Number.isSafeInteger(chainId) || chainId < 0)) {
+    return reply.code(400).send({ error: 'chainId must be a non-negative integer.' })
+  }
+
   return prisma.nFT.findMany({
     where: {
       owner: query.owner?.toLowerCase(),
-      collectionId: query.collection
+      chainId,
+      collection: query.collection
+        ? {
+            is: {
+              OR: [
+                { address: query.collection.toLowerCase() },
+                { id: query.collection.toLowerCase() }
+              ]
+            }
+          }
+        : undefined
     },
     include: { collection: true },
     take: 100,

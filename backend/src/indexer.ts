@@ -1,5 +1,6 @@
-import 'dotenv/config'
+import './env.js'
 import { createPublicClient, http, parseAbiItem } from 'viem'
+import { collectionId, nftId } from './chainIds.js'
 import { prisma } from './db.js'
 
 const rpcUrl = process.env.RPC_URL ?? 'http://127.0.0.1:8545'
@@ -71,16 +72,21 @@ export async function index() {
       continue
     }
 
+    const address = args.collection.toLowerCase()
+    const id = collectionId(chainId, address)
     await prisma.collection.upsert({
-      where: { id: args.collection.toLowerCase() },
+      where: { id },
       update: {
         name: args.name,
         symbol: args.symbol,
         creator: args.creator.toLowerCase(),
-        metadata: args.contractURI
+        metadata: args.contractURI,
+        address
       },
       create: {
-        id: args.collection.toLowerCase(),
+        id,
+        chainId,
+        address,
         name: args.name,
         symbol: args.symbol,
         creator: args.creator.toLowerCase(),
@@ -89,8 +95,13 @@ export async function index() {
     })
   }
 
-  const collections = await prisma.collection.findMany({ select: { id: true } })
-  const collectionAddresses = collections.map((item) => item.id as `0x${string}`)
+  const collections = await prisma.collection.findMany({
+    where: { chainId },
+    select: { id: true, address: true }
+  })
+  const collectionAddresses = collections.map(
+    (item) => (item.address ?? item.id) as `0x${string}`
+  )
   if (collectionAddresses.length) {
     const mints = await client.getLogs({
       address: collectionAddresses,
@@ -102,18 +113,20 @@ export async function index() {
     for (const log of mints) {
       const args = log.args
       if (!args.to || args.tokenId === undefined || !args.tokenURI) continue
-      const collectionId = log.address.toLowerCase()
-      const nftId = `${collectionId}-${args.tokenId}`.toLowerCase()
+      const address = log.address.toLowerCase()
+      const collectionKey = collectionId(chainId, address)
+      const tokenKey = nftId(chainId, address, args.tokenId)
 
       await prisma.nFT.upsert({
-        where: { id: nftId },
+        where: { id: tokenKey },
         update: {
           owner: args.to.toLowerCase(),
           tokenUri: args.tokenURI
         },
         create: {
-          id: nftId,
-          collectionId,
+          id: tokenKey,
+          chainId,
+          collectionId: collectionKey,
           tokenId: args.tokenId.toString(),
           owner: args.to.toLowerCase(),
           tokenUri: args.tokenURI
@@ -132,7 +145,7 @@ export async function index() {
         create: {
           id: `${chainId}-${log.transactionHash}-mint`,
           chainId,
-          nftId,
+          nftId: tokenKey,
           type: 'MINT',
           actor: args.to.toLowerCase(),
           txHash: log.transactionHash,
@@ -161,20 +174,23 @@ export async function index() {
       args.startTime === undefined ||
       args.endTime === undefined
     ) continue
-    const nftId = `${args.nft}-${args.tokenId}`.toLowerCase()
+    const address = args.nft.toLowerCase()
+    const collectionKey = collectionId(chainId, address)
+    const tokenKey = nftId(chainId, address, args.tokenId)
 
     await prisma.collection.upsert({
-      where: { id: args.nft!.toLowerCase() },
+      where: { id: collectionKey },
       update: {},
-      create: { id: args.nft!.toLowerCase(), name: null, symbol: null }
+      create: { id: collectionKey, chainId, address, name: null, symbol: null }
     })
 
     await prisma.nFT.upsert({
-      where: { id: nftId },
+      where: { id: tokenKey },
       update: {},
       create: {
-        id: nftId,
-        collectionId: args.nft!.toLowerCase(),
+        id: tokenKey,
+        chainId,
+        collectionId: collectionKey,
         tokenId: args.tokenId!.toString()
       }
     })
@@ -186,7 +202,7 @@ export async function index() {
         id: `${chainId}-${args.listingId}`,
         chainId,
         listingId: args.listingId!.toString(),
-        nftId,
+        nftId: tokenKey,
         seller: args.seller!.toLowerCase(),
         paymentToken: args.paymentToken!.toLowerCase(),
         price: args.price!.toString(),
@@ -208,7 +224,7 @@ export async function index() {
       create: {
         id: `${chainId}-${log.transactionHash}-listing`,
         chainId,
-        nftId,
+        nftId: tokenKey,
         type: 'LISTING_CREATED',
         actor: args.seller.toLowerCase(),
         txHash: log.transactionHash,
@@ -314,18 +330,21 @@ export async function index() {
       args.expiration === undefined
     ) continue
 
-    const nftId = `${args.nft}-${args.tokenId}`.toLowerCase()
+    const address = args.nft.toLowerCase()
+    const collectionKey = collectionId(chainId, address)
+    const tokenKey = nftId(chainId, address, args.tokenId)
     await prisma.collection.upsert({
-      where: { id: args.nft.toLowerCase() },
+      where: { id: collectionKey },
       update: {},
-      create: { id: args.nft.toLowerCase(), name: null, symbol: null }
+      create: { id: collectionKey, chainId, address, name: null, symbol: null }
     })
     await prisma.nFT.upsert({
-      where: { id: nftId },
+      where: { id: tokenKey },
       update: {},
       create: {
-        id: nftId,
-        collectionId: args.nft.toLowerCase(),
+        id: tokenKey,
+        chainId,
+        collectionId: collectionKey,
         tokenId: args.tokenId.toString()
       }
     })
@@ -336,7 +355,7 @@ export async function index() {
         id: `${chainId}-${args.offerId}`,
         chainId,
         offerId: args.offerId.toString(),
-        nftId,
+        nftId: tokenKey,
         bidder: args.bidder.toLowerCase(),
         paymentToken: args.paymentToken.toLowerCase(),
         amount: args.amount.toString(),
@@ -393,18 +412,21 @@ export async function index() {
       args.endTime === undefined
     ) continue
 
-    const nftId = `${args.nft}-${args.tokenId}`.toLowerCase()
+    const address = args.nft.toLowerCase()
+    const collectionKey = collectionId(chainId, address)
+    const tokenKey = nftId(chainId, address, args.tokenId)
     await prisma.collection.upsert({
-      where: { id: args.nft.toLowerCase() },
+      where: { id: collectionKey },
       update: {},
-      create: { id: args.nft.toLowerCase(), name: null, symbol: null }
+      create: { id: collectionKey, chainId, address, name: null, symbol: null }
     })
     await prisma.nFT.upsert({
-      where: { id: nftId },
+      where: { id: tokenKey },
       update: {},
       create: {
-        id: nftId,
-        collectionId: args.nft.toLowerCase(),
+        id: tokenKey,
+        chainId,
+        collectionId: collectionKey,
         tokenId: args.tokenId.toString()
       }
     })
@@ -415,7 +437,7 @@ export async function index() {
         id: `${chainId}-${args.auctionId}`,
         chainId,
         auctionId: args.auctionId.toString(),
-        nftId,
+        nftId: tokenKey,
         seller: args.seller.toLowerCase(),
         reservePrice: args.reservePrice.toString(),
         startTime: BigInt(args.startTime),

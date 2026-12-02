@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import './env.js'
 import { index } from './indexer.js'
 import { prisma } from './db.js'
 

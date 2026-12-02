@@ -2,8 +2,18 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { UiIcon } from '../../components/ui-icon'
+import { getNetworkLabel } from '../../lib/chainConfig'
 
-type Activity = { id: string; type: string; actor: string; txHash: string; blockNumber: string | bigint; createdAt: string }
+type Activity = {
+  id: string
+  chainId: number
+  type: string
+  actor: string
+  txHash: string
+  blockNumber: string | bigint
+  createdAt: string
+}
 
 export default function ActivityPage() {
   const [activity, setActivity] = useState<Activity[]>([])
@@ -21,8 +31,8 @@ export default function ActivityPage() {
   return (
     <main className="route-shell">
       <header className="route-nav">
-        <Link className="brand" href="/"><span className="brand-mark">H</span><span>Hippocampus</span></Link>
-        <Link className="button button-secondary" href="/">Back to home</Link>
+        <Link className="brand" href="/"><span className="brand-mark">H</span><span>Hoppocampus</span></Link>
+        <Link className="button button-secondary" href="/"><UiIcon name="arrow-left" />Back to home</Link>
       </header>
       <section className="route-hero">
         <p className="eyebrow"><span /> Activity</p>
@@ -35,7 +45,7 @@ export default function ActivityPage() {
         <section className="activity-feed">
           {activity.map((item) => (
             <article key={item.id}>
-              <span className="activity-type">{item.type}</span>
+              <span className="activity-type">{item.type} · {getNetworkLabel(item.chainId)}</span>
               <div><strong>{item.actor.slice(0, 6)}…{item.actor.slice(-4)}</strong><small>Transaction {item.txHash.slice(0, 10)}…</small></div>
               <time>{new Date(item.createdAt).toLocaleString()}</time>
             </article>

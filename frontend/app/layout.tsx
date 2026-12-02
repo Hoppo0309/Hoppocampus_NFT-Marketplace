@@ -2,7 +2,7 @@ import './globals.css'
 import { Providers } from './providers'
 
 export const metadata = {
-  title: 'Hippocampus — Creator NFT Marketplace',
+  title: 'Hoppocampus — Creator NFT Marketplace',
   description: 'Discover, collect and trade exceptional onchain digital art.'
 }
 

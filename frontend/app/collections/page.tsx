@@ -2,10 +2,14 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { UiIcon } from '../../components/ui-icon'
 import { getIpfsGatewayUrl, resolveIpfsUri } from '../../lib/ipfs'
+import { getNetworkLabel } from '../../lib/chainConfig'
 
 type Collection = {
   id: string
+  address?: string | null
+  chainId: number
   name?: string | null
   symbol?: string | null
   metadata?: string | null
@@ -69,8 +73,8 @@ export default function CollectionsPage() {
   return (
     <main className="route-shell">
       <header className="route-nav">
-        <Link className="brand" href="/"><span className="brand-mark">H</span><span>Hippocampus</span></Link>
-        <Link className="button button-secondary" href="/">Back to home</Link>
+        <Link className="brand" href="/"><span className="brand-mark">H</span><span>Hoppocampus</span></Link>
+        <Link className="button button-secondary" href="/"><UiIcon name="arrow-left" />Back to home</Link>
       </header>
       <section className="route-hero">
         <p className="eyebrow"><span /> Collections</p>
@@ -91,7 +95,7 @@ export default function CollectionsPage() {
                   <img src={collection.imageUrl} alt={`${collection.name || 'Collection'} artwork`} />
                 ) : <div />}
               </div>
-              <div className="collection-card-copy"><span>{collection.symbol || 'NFT'}</span><h2>{collection.name || 'Hippocampus Collection'}</h2><p>{collection.id.slice(0, 6)}…{collection.id.slice(-4)}</p></div>
+              <div className="collection-card-copy"><span>{collection.symbol || 'NFT'} · {getNetworkLabel(collection.chainId)}</span><h2>{collection.name || 'Hoppocampus Collection'}</h2><p>{(collection.address ?? collection.id).slice(0, 6)}…{(collection.address ?? collection.id).slice(-4)}</p></div>
             </article>
           ))}
         </section>

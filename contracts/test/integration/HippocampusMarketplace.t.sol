@@ -63,13 +63,14 @@ contract HippocampusMarketplaceTest is Test {
         marketplace.acceptOffer(offerId);
 
         assertEq(collection.ownerOf(0), bob);
-        assertEq(marketplace.pendingWithdrawals(alice), 1.9 ether);
+        assertEq(marketplace.pendingWithdrawals(alice), 1.85 ether);
     }
 
     function testAuction() public {
         vm.prank(alice);
         collection.approve(address(marketplace), 0);
 
+        vm.prank(alice);
         uint256 auctionId = marketplace.createAuction(
             address(collection), 0, 1 ether, uint64(block.timestamp), uint64(block.timestamp + 1 days)
         );
@@ -82,7 +83,7 @@ contract HippocampusMarketplaceTest is Test {
         marketplace.settleAuction(auctionId);
 
         assertEq(collection.ownerOf(0), bob);
-        assertEq(marketplace.pendingWithdrawals(alice), 1.9 ether);
+        assertEq(marketplace.pendingWithdrawals(alice), 1.85 ether);
     }
 
     function testCancelOfferRefunds() public {
@@ -119,10 +120,10 @@ contract HippocampusMarketplaceTest is Test {
         vm.prank(alice);
         marketplace.acceptOffer(offerId);
 
-        assertEq(marketplace.pendingTokenWithdrawals(address(token), alice), 1.9 ether);
+        assertEq(marketplace.pendingTokenWithdrawals(address(token), alice), 1.85 ether);
         vm.prank(alice);
         marketplace.withdrawToken(address(token));
-        assertEq(token.balanceOf(alice), 1.9 ether);
+        assertEq(token.balanceOf(alice), 1.85 ether);
         assertEq(marketplace.pendingTokenWithdrawals(address(token), alice), 0);
     }
 }

@@ -3,31 +3,57 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { useAccount, useConnect, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
+import { UiIcon } from '../../../../components/ui-icon'
+import {
+  useAccount,
+  useChainId,
+  useConnect,
+  useSwitchChain,
+  useWaitForTransactionReceipt,
+  useWriteContract
+} from 'wagmi'
 import { formatEther } from 'viem'
+import { anvil, mainnet, sepolia } from 'wagmi/chains'
+import { getMarketplaceAddress, getNetworkLabel } from '../../../../lib/chainConfig'
 import { marketplaceAbi } from '../../../../lib/marketplace'
 import { erc20Abi } from '../../../../lib/erc20'
 
 type Listing = {
   listingId: string
+  chainId: typeof anvil.id | typeof sepolia.id | typeof mainnet.id
   seller: string
   price: string
   paymentToken: string
-  nft: { tokenId: string; collection: { id: string; name?: string | null } }
+  nft: {
+    tokenId: string
+    collection: { id: string; address?: string | null; name?: string | null }
+  }
 }
 
 export default function NFTPage() {
   const params = useParams<{ collection: string; tokenId: string }>()
-  const listingId = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('listing')
+  const searchParams = new URLSearchParams(
+    typeof window === 'undefined' ? '' : window.location.search
+  )
+  const listingId = searchParams.get('listing')
+  const requestedChainId = searchParams.get('chainId')
   const { isConnected, address } = useAccount()
+  const currentChainId = useChainId()
   const { connect, connectors } = useConnect()
+  const { switchChainAsync, isPending: isSwitching } = useSwitchChain()
   const [listing, setListing] = useState<Listing | null>(null)
   const [status, setStatus] = useState('')
   const [erc20Approved, setErc20Approved] = useState(false)
   const { writeContract: writeBuy, data: buyHash, isPending: isBuying } = useWriteContract()
   const { writeContract: writeApprove, data: approvalHash, isPending: isApproving } = useWriteContract()
-  const { isLoading: isConfirmingBuy, isSuccess: buySuccess } = useWaitForTransactionReceipt({ hash: buyHash })
-  const { isLoading: isConfirmingApproval, isSuccess: approvalSuccess } = useWaitForTransactionReceipt({ hash: approvalHash })
+  const { isLoading: isConfirmingBuy, isSuccess: buySuccess } = useWaitForTransactionReceipt({
+    hash: buyHash,
+    chainId: listing?.chainId
+  })
+  const { isLoading: isConfirmingApproval, isSuccess: approvalSuccess } = useWaitForTransactionReceipt({
+    hash: approvalHash,
+    chainId: listing?.chainId
+  })
 
   useEffect(() => {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
@@ -36,12 +62,13 @@ export default function NFTPage() {
       .then((items: Listing[]) => setListing(
         items.find((item) =>
           item.listingId === listingId &&
-          item.nft.collection.id.toLowerCase() === params.collection.toLowerCase() &&
+          item.chainId === Number(requestedChainId ?? currentChainId) &&
+          (item.nft.collection.address ?? item.nft.collection.id).toLowerCase() === params.collection.toLowerCase() &&
           item.nft.tokenId === params.tokenId
         ) ?? null
       ))
       .catch(() => setListing(null))
-  }, [listingId, params.collection, params.tokenId])
+  }, [currentChainId, listingId, params.collection, params.tokenId, requestedChainId])
 
   useEffect(() => {
     if (approvalSuccess) {
@@ -54,44 +81,70 @@ export default function NFTPage() {
     if (buySuccess) setStatus('Purchase confirmed.')
   }, [buySuccess])
 
-  function buy() {
+  async function buy() {
     if (!listing) return
-    const marketplace = process.env.NEXT_PUBLIC_MARKETPLACE_ADDRESS as `0x${string}`
-    if (!marketplace || marketplace === '0x0000000000000000000000000000000000000000') {
-      setStatus('Set NEXT_PUBLIC_MARKETPLACE_ADDRESS before purchasing.')
+    const marketplace = getMarketplaceAddress(listing.chainId)
+    if (!marketplace) {
+      const variable = listing.chainId === anvil.id
+        ? 'NEXT_PUBLIC_ANVIL_MARKETPLACE_ADDRESS'
+        : listing.chainId === sepolia.id
+          ? 'NEXT_PUBLIC_SEPOLIA_MARKETPLACE_ADDRESS'
+          : 'NEXT_PUBLIC_MAINNET_MARKETPLACE_ADDRESS'
+      setStatus(`Marketplace address is missing or invalid. Set ${variable}.`)
       return
     }
-    if (listing.paymentToken !== '0x0000000000000000000000000000000000000000') {
-      if (!erc20Approved) {
-        setStatus('Approve this payment token in your wallet.')
-        writeApprove({
-          address: listing.paymentToken as `0x${string}`,
-          abi: erc20Abi,
-          functionName: 'approve',
-          args: [marketplace, BigInt(listing.price)]
+
+    if (
+      listing.chainId === mainnet.id &&
+      !window.confirm('This purchase uses Ethereum Mainnet and real ETH for gas. Continue?')
+    ) {
+      return
+    }
+
+    try {
+      if (currentChainId !== listing.chainId) {
+        setStatus(`Switching your wallet to ${getNetworkLabel(listing.chainId)}…`)
+        await switchChainAsync({ chainId: listing.chainId })
+      }
+
+      if (listing.paymentToken !== '0x0000000000000000000000000000000000000000') {
+        if (!erc20Approved) {
+          setStatus('Approve this payment token in your wallet.')
+          writeApprove({
+            address: listing.paymentToken as `0x${string}`,
+            abi: erc20Abi,
+            functionName: 'approve',
+            args: [marketplace, BigInt(listing.price)],
+            chainId: listing.chainId
+          })
+          return
+        }
+        setStatus('Confirm the ERC-20 purchase in your wallet.')
+        writeBuy({
+          address: marketplace,
+          abi: marketplaceAbi,
+          functionName: 'buy',
+          args: [BigInt(listing.listingId)],
+          chainId: listing.chainId
         })
         return
       }
-      setStatus('Confirm the ERC-20 purchase in your wallet.')
+
+      setStatus('Confirm the transaction in your wallet.')
       writeBuy({
         address: marketplace,
         abi: marketplaceAbi,
         functionName: 'buy',
-        args: [BigInt(listing.listingId)]
+        args: [BigInt(listing.listingId)],
+        chainId: listing.chainId,
+        value: BigInt(listing.price)
       })
-      return
+    } catch (reason) {
+      setStatus(reason instanceof Error ? reason.message : 'Could not switch networks.')
     }
-    setStatus('Confirm the transaction in your wallet.')
-    writeBuy({
-      address: marketplace,
-      abi: marketplaceAbi,
-      functionName: 'buy',
-      args: [BigInt(listing.listingId)],
-      value: BigInt(listing.price)
-    })
   }
 
-  const collectionName = listing?.nft.collection.name || 'Hippocampus Collection'
+  const collectionName = listing?.nft.collection.name || 'Hoppocampus Collection'
   const isNativeListing = listing?.paymentToken === '0x0000000000000000000000000000000000000000'
   const price = listing
     ? isNativeListing
@@ -102,8 +155,8 @@ export default function NFTPage() {
   return (
     <main className="route-shell nft-detail-shell">
       <header className="route-nav">
-        <Link className="brand" href="/"><span className="brand-mark">H</span><span>Hippocampus</span></Link>
-        <Link className="button button-secondary" href="/explore">Back to explore</Link>
+        <Link className="brand" href="/"><span className="brand-mark">H</span><span>Hoppocampus</span></Link>
+        <Link className="button button-secondary" href="/explore"><UiIcon name="arrow-left" />Back to explore</Link>
       </header>
 
       <section className="nft-detail">
@@ -118,13 +171,13 @@ export default function NFTPage() {
           <p className="eyebrow"><span /> {collectionName}</p>
           <h1>Digital Artifact #{params.tokenId}</h1>
           <p className="detail-description">
-            A verified ERC-721 asset from {collectionName}. Ownership and settlement are secured by the Hippocampus marketplace contract.
+            A verified ERC-721 asset from {collectionName}. Ownership and settlement are secured by the Hoppocampus marketplace contract.
           </p>
 
           <dl className="detail-meta">
             <div><dt>Collection</dt><dd>{params.collection.slice(0, 6)}…{params.collection.slice(-4)}</dd></div>
             <div><dt>Token ID</dt><dd>{params.tokenId}</dd></div>
-            <div><dt>Network</dt><dd>Configured chain</dd></div>
+            <div><dt>Network</dt><dd>{listing ? getNetworkLabel(listing.chainId) : 'Loading'}</dd></div>
           </dl>
 
           {listing ? (
@@ -134,9 +187,12 @@ export default function NFTPage() {
                 <button
                   className="button button-primary"
                   onClick={buy}
-                  disabled={isBuying || isConfirmingBuy || isApproving || isConfirmingApproval}
+                  disabled={isBuying || isConfirmingBuy || isApproving || isConfirmingApproval || isSwitching}
                 >
-                  {isApproving || isConfirmingApproval
+                  <UiIcon name="wallet" />
+                  {isSwitching
+                    ? 'Switching network…'
+                    : isApproving || isConfirmingApproval
                     ? 'Approving…'
                     : isBuying || isConfirmingBuy
                       ? 'Confirming…'
@@ -152,7 +208,7 @@ export default function NFTPage() {
                   onClick={() => connectors[0] && connect({ connector: connectors[0] })}
                   disabled={!connectors.length}
                 >
-                  Connect to buy
+                  <UiIcon name="wallet" />Connect to buy
                 </button>
               )}
             </div>

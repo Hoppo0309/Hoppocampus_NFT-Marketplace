@@ -9,6 +9,7 @@ contract HippocampusCollectionTest is Test {
     address creator = makeAddr("creator");
 
     function setUp() public {
+        vm.prank(creator);
         collection = new HippocampusCollection(
             "Hippocampus",
             "HIPPO",

@@ -76,11 +76,4 @@ contract HippocampusCollection is ERC721, ERC721URIStorage, ERC2981, Ownable {
     {
         return super.tokenURI(tokenId);
     }
-
-    function _burn(uint256 tokenId)
-        internal
-        override(ERC721, ERC721URIStorage)
-    {
-        super._burn(tokenId);
-    }
 }
